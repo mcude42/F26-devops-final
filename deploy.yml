@@ -1,0 +1,56 @@
+
+---
+- name: Deploy URL Shortener using Docker
+  hosts: web
+  become: yes
+
+  vars:
+    app_directory: /opt/url-shortener
+    repository_url: "https://github.com/mcude42/F26-devops-final.git"
+    base_url: "http://35.225.58.87:3000"
+
+  tasks:
+    - name: Update apt package cache
+      ansible.builtin.apt:
+        update_cache: yes
+
+    - name: Install Docker and Git
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - git
+        state: present
+
+    - name: Start and enable Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Clone or update application repository
+      ansible.builtin.git:
+        repo: "{{ repository_url }}"
+        dest: "{{ app_directory }}"
+        update: yes
+
+    - name: Build Docker image
+      ansible.builtin.command:
+        cmd: docker build -t url-shortener .
+        chdir: "{{ app_directory }}"
+
+    - name: Remove existing container
+      ansible.builtin.command:
+        cmd: docker rm -f url-shortener
+      register: container_removal
+      failed_when: false
+      changed_when: container_removal.rc == 0
+
+    - name: Start URL Shortener container
+      ansible.builtin.command:
+        cmd: >-
+          docker run -d
+          --name url-shortener
+          --restart unless-stopped
+          -p 3000:3000
+          -e BASE_URL={{ base_url }}
+          url-shortener
